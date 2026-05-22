@@ -1,0 +1,148 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  FAILED
+}
+
+enum OnboardingStatus {
+  INCOMPLETE
+  COMPLETED
+}
+
+enum AccountStatus {
+  ACTIVE
+  FROZEN
+  CLOSED
+}
+
+enum TransactionType {
+  DEBIT
+  CREDIT
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+enum KycType {
+  BVN
+  NIN
+}
+
+model Fintech {
+  id             String    @id @default(uuid())
+  name           String
+  email          String    @unique
+  apiKey         String?   @unique
+  apiSecret      String?
+  bankCode       String?
+  bankName       String?
+  nibssToken     String?
+  tokenExpiresAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  customers Customer[]
+
+  @@map("fintechs")
+}
+
+model Customer {
+  id                 String             @id @default(uuid())
+  firstName          String
+  lastName           String
+  email              String             @unique
+  phone              String             @unique
+  dob                String
+  password           String
+  bvn                String?            @unique
+  nin                String?            @unique
+  kycType            KycType?
+  verificationStatus VerificationStatus @default(PENDING)
+  onboardingStatus   OnboardingStatus   @default(INCOMPLETE)
+  fintechId          String
+  refreshToken       String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  fintech      Fintech       @relation(fields: [fintechId], references: [id])
+  account      Account?
+  auditLogs    AuditLog[]
+
+  @@map("customers")
+}
+
+model Account {
+  id            String        @id @default(uuid())
+  customerId    String        @unique
+  accountNumber String        @unique
+  balance       Float         @default(15000)
+  status        AccountStatus @default(ACTIVE)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  customer             Customer      @relation(fields: [customerId], references: [id])
+  sentTransactions     Transaction[] @relation("SentTransactions")
+  receivedTransactions Transaction[] @relation("ReceivedTransactions")
+
+  @@map("accounts")
+}
+
+model Transaction {
+  id                    String            @id @default(uuid())
+  transactionReference  String            @unique
+  nibssTransactionId    String?
+  senderAccountNumber   String
+  receiverAccountNumber String
+  amount                Float
+  transactionType       TransactionType
+  status                TransactionStatus @default(PENDING)
+  narration             String?
+  metadata              Json?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  senderAccount   Account @relation("SentTransactions", fields: [senderAccountNumber], references: [accountNumber])
+  receiverAccount Account @relation("ReceivedTransactions", fields: [receiverAccountNumber], references: [accountNumber])
+
+  @@map("transactions")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  customerId String?
+  action     String
+  details    Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  customer Customer? @relation(fields: [customerId], references: [id])
+
+  @@map("audit_logs")
+}
+
+model ApiLog {
+  id           String   @id @default(uuid())
+  method       String
+  path         String
+  statusCode   Int
+  duration     Int
+  requestBody  Json?
+  responseBody Json?
+  ipAddress    String?
+  createdAt    DateTime @default(now())
+
+  @@map("api_logs")
+}
